@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CampLog — Campsite Reservation System</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app" id="appRoot" style="display:none">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand"><div class="logo">⛺</div><span>CampLog</span></div>
+    <nav class="nav" id="nav">
+      <button data-view="dashboard" class="active"><span class="ic">📊</span><span data-i18n="nav_dashboard">Dashboard</span></button>
+      <button data-view="map"><span class="ic">🗺️</span><span data-i18n="nav_map">Campsite Map</span></button>
+      <button data-view="reservations"><span class="ic">📋</span><span data-i18n="nav_reservations">Reservations</span></button>
+      <button data-view="calendar"><span class="ic">🗓️</span><span data-i18n="nav_calendar">Calendar</span></button>
+      <button data-view="timeline"><span class="ic">📅</span><span data-i18n="nav_timeline">Pitch Timeline</span></button>
+      <button data-view="shopping"><span class="ic">🛒</span><span data-i18n="nav_shopping">Shopping List</span></button>
+      <button data-view="utilities"><span class="ic">💧</span><span data-i18n="nav_utilities">Water & Power</span></button>
+      <button data-view="settings"><span class="ic">⚙️</span><span data-i18n="nav_settings">Settings & Backup</span></button>
+    </nav>
+    <div class="side-bottom">
+      <div class="sync-status"><span class="sync-dot on" id="syncDot"></span><span id="syncText" data-i18n="sync_online">Online — synced</span></div>
+      <div class="side-user" id="sideUser"></div>
+      <div class="lang-toggle">
+        <button id="langEn" class="active" onclick="setLang('en')">EN</button>
+        <button id="langSr" onclick="setLang('sr')">SRP</button>
+      </div>
+      <button class="btn sm" style="justify-content:center" onclick="doLogout()" data-i18n="logout">Log out</button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main" id="main"></main>
+</div>
+
+<!-- RESERVATION MODAL -->
+<div class="overlay" id="resModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="resModalTitle" data-i18n="new_reservation">New Reservation</h2>
+      <button class="close-x" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-error" id="formError"></div>
+      <input type="hidden" id="f_id">
+      <div class="grid2">
+        <div class="field">
+          <label data-i18n="f_guest">Guest name *</label>
+          <input type="text" id="f_guest" placeholder="John Smith">
+        </div>
+        <div class="field">
+          <label data-i18n="f_spot">Spot number *</label>
+          <select id="f_spot"></select>
+        </div>
+      </div>
+      <div class="grid3">
+        <div class="field">
+          <label data-i18n="f_checkin">Check-in *</label>
+          <input type="date" id="f_checkin">
+        </div>
+        <div class="field">
+          <label data-i18n="f_checkout">Check-out *</label>
+          <input type="date" id="f_checkout">
+        </div>
+        <div class="field">
+          <label data-i18n="f_nights">Nights</label>
+          <input type="text" id="f_nights" readonly>
+        </div>
+      </div>
+      <div class="grid3">
+        <div class="field">
+          <label data-i18n="f_adults">Adults</label>
+          <input type="number" id="f_adults" min="0" value="2">
+        </div>
+        <div class="field">
+          <label data-i18n="f_children">Children</label>
+          <input type="number" id="f_children" min="0" value="0">
+        </div>
+        <div class="field">
+          <label data-i18n="f_vehicle">Accommodation</label>
+          <select id="f_vehicle">
+            <option value="camper_over8" data-i18n="v_camper_over8">Camper over 8m</option>
+            <option value="camper_upto8" data-i18n="v_camper_upto8">Camper up to 8m</option>
+            <option value="campervan" data-i18n="v_campervan">Campervan</option>
+            <option value="tent" data-i18n="v_tent">Tent</option>
+            <option value="caravan" data-i18n="v_caravan">Caravan</option>
+            <option value="other" data-i18n="v_other">Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label data-i18n="f_phone">Phone</label>
+          <input type="text" id="f_phone" placeholder="+381 ...">
+        </div>
+        <div class="field">
+          <label data-i18n="f_country">Country</label>
+          <input type="text" id="f_country" placeholder="Serbia">
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label data-i18n="f_email">Email</label>
+          <input type="text" id="f_email" placeholder="guest@email.com">
+        </div>
+        <div class="field">
+          <label data-i18n="f_plate">Vehicle plate</label>
+          <input type="text" id="f_plate" placeholder="BG-123-AB">
+        </div>
+      </div>
+      <!-- ARTICLES / CHARGES -->
+      <div class="charges">
+        <div class="charges-head">
+          <label data-i18n="f_charges">Charges</label>
+          <button type="button" class="btn sm" onclick="autoFillItems()" data-i18n="btn_autofill">Auto-add from details</button>
+        </div>
+        <table class="items-table"><tbody id="itemsBody"></tbody></table>
+        <div class="add-item-row">
+          <select id="itemPicker"></select>
+          <button type="button" class="btn sm primary" onclick="addPickedItem()" data-i18n="btn_additem">+ Add article</button>
+        </div>
+        <div class="totals-box">
+          <div class="tline"><span data-i18n="t_subtotal">Subtotal (net)</span><span id="f_subtotal">0</span></div>
+          <div class="tline" id="vatLine"><span><span data-i18n="t_vat">VAT</span> (<span id="vatRateLbl">15</span>%)</span><span id="f_vat">0</span></div>
+          <div class="tline total"><span data-i18n="t_total">Total</span><strong id="f_total_disp">0</strong></div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label data-i18n="f_paid">Amount paid</label>
+          <input type="number" id="f_paid" min="0" step="0.01" value="0">
+        </div>
+        <div class="field">
+          <label data-i18n="f_method">Payment method</label>
+          <select id="f_method">
+            <option value="cash" data-i18n="pm_cash">Cash</option>
+            <option value="card" data-i18n="pm_card">Card</option>
+            <option value="bank" data-i18n="pm_bank">Bank transfer</option>
+            <option value="online" data-i18n="pm_online">Online</option>
+          </select>
+        </div>
+      </div>
+      <div class="balance-box">
+        <span data-i18n="balance_due">Balance due</span>
+        <strong id="f_balance">0</strong>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label data-i18n="f_notes">Notes</label>
+        <textarea id="f_notes" rows="2"></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn danger" id="deleteBtn" onclick="deleteReservation()" style="display:none" data-i18n="btn_delete">Delete</button>
+      <div style="display:flex;gap:10px;margin-left:auto">
+        <button class="btn ghost" onclick="closeModal()" data-i18n="btn_cancel">Cancel</button>
+        <button class="btn primary" onclick="saveReservation()" data-i18n="btn_save">Save reservation</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- LOGIN SCREEN -->
+<div class="login-screen" id="loginScreen" style="display:none">
+  <form class="login-card" id="loginForm">
+    <div class="login-logo">⛺</div>
+    <h1>CampLog</h1>
+    <p class="login-sub" id="loginSub">Green Bay Campsite</p>
+    <div class="login-err" id="loginErr"></div>
+    <input type="email" id="login_email" placeholder="Email" autocomplete="username" required>
+    <input type="password" id="login_pass" placeholder="Password" autocomplete="current-password" required>
+    <button type="submit" class="btn primary" id="loginBtn" style="width:100%;justify-content:center">Sign in</button>
+    <div class="lang-toggle" style="margin-top:18px">
+      <button type="button" id="lLangEn" onclick="setLang('en')">EN</button>
+      <button type="button" id="lLangSr" onclick="setLang('sr')">SRP</button>
+    </div>
+  </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+/* ---------- Supabase connection ---------- */
+const SB_URL = "https://tuqyxsbuvekshndcewhs.supabase.co";
+const SB_KEY = "sb_publishable_iY1ai53riIlTWezIUkyolA_PhvWjPT9";
+let sb = null, sbUser = null;
+</script>
+<script src="app1.js"></script>
+<script src="app2.js"></script>
+<script src="app3.js"></script>
+</body>
+</html>
