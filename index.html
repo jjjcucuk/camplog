@@ -8,6 +8,9 @@
 </head>
 <body>
 <div class="app" id="appRoot" style="display:none">
+  <!-- PHONE TOP BAR -->
+  <div class="mobile-bar"><button type="button" onclick="toggleMenu()" id="menuBtn" aria-label="Menu" aria-expanded="false">☰</button><span id="mobileTitle">CampLog</span></div>
+  <div class="menu-backdrop" onclick="toggleMenu(false)"></div>
   <!-- SIDEBAR -->
   <aside class="sidebar">
     <div class="brand"><div class="logo">⛺</div><span>CampLog</span></div>
@@ -52,7 +55,7 @@
           <input type="text" id="f_guest" placeholder="John Smith">
         </div>
         <div class="field">
-          <label data-i18n="f_spot">Spot number *</label>
+          <label data-i18n="f_spot">Pitch *</label>
           <select id="f_spot"></select>
         </div>
       </div>
@@ -117,7 +120,7 @@
           <label data-i18n="f_charges">Charges</label>
           <button type="button" class="btn sm" onclick="autoFillItems()" data-i18n="btn_autofill">Auto-add from details</button>
         </div>
-        <table class="items-table"><tbody id="itemsBody"></tbody></table>
+        <div class="table-scroll"><table class="items-table"><tbody id="itemsBody"></tbody></table></div>
         <div class="add-item-row">
           <select id="itemPicker"></select>
           <button type="button" class="btn sm primary" onclick="addPickedItem()" data-i18n="btn_additem">+ Add article</button>
@@ -181,7 +184,7 @@
   </form>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script>
 /* ---------- Supabase connection ---------- */
 const SB_URL = "https://tuqyxsbuvekshndcewhs.supabase.co";

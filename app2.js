@@ -1,3 +1,42 @@
+function toCSV(){
+  const rows=[CSV_COLS.join(",")];
+  state.reservations.forEach(r=>{
+    const tt=computeTotals(r);
+    rows.push([r.id,r.guest,r.spot,r.checkin,r.checkout,nights(r.checkin,r.checkout),r.adults,r.children,r.vehicle,r.plate,r.phone,r.email,r.country,
+      itemsSummary(r),tt.subtotal.toFixed(2),tt.vat.toFixed(2),tt.total.toFixed(2),
+      Number(r.paid||0).toFixed(2),(tt.total-Number(r.paid||0)).toFixed(2),r.method,status(r),r.notes,r.createdAt].map(csvEsc).join(","));
+  });
+  return rows.join("\n");
+}
+function download(name,content,type){
+  const blob=new Blob([content],{type:type||"text/plain"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function shoppingCSV(){
+  const rows=["item,qty,note,done,createdAt"];
+  state.shopping.forEach(i=>rows.push([i.item,i.qty,i.note,i.done?"yes":"no",i.createdAt].map(csvEsc).join(",")));
+  return rows.join("\n");
+}
+function utilitiesCSV(){
+  const rows=["type,date,reading,used,note"];
+  ["water","electricity"].forEach(type=>{
+    let prev=null;
+    utilRows(type).forEach(u=>{ const rd=Number(u.reading)||0; const used=prev===null?"":Math.max(0,rd-prev); prev=rd;
+      rows.push([type,u.date,rd,used,u.note].map(csvEsc).join(",")); });
+  });
+  return rows.join("\n");
+}
+function exportCSV(){ download("reservations.csv", toCSV(), "text/csv"); toast(t("saved")); }
+function exportJSON(){ download("camplog-backup-"+todayISO()+".json", JSON.stringify(state,null,2), "application/json"); toast(t("saved")); }
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function toast(msg,err){ const el=document.getElementById("toast"); el.textContent=msg; el.className="toast show"+(err?" err":""); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.className="toast",2600); }
+
+/* ---------- Language ---------- */
+// Language belongs to this device, so one person's choice does not switch everybody.
+function setLang(l){ LANG=l; try{ localStorage.setItem('camplog_lang',l); }catch(e){} applyLang(); if(sbUser&&dataLoaded) render(); }
 function applyLang(){
   document.documentElement.lang = LANG;
   ["langEn","lLangEn"].forEach(idv=>{ const el=document.getElementById(idv); if(el) el.classList.toggle("active",LANG==="en"); });
@@ -7,16 +46,18 @@ function applyLang(){
   const be=document.getElementById("loginBtn"); if(be&&!be.disabled) be.textContent=t("sign_in");
   const em=document.getElementById("login_email"); if(em) em.placeholder=t("login_email_ph");
   const pw=document.getElementById("login_pass"); if(pw) pw.placeholder=t("login_pass_ph");
-  updateSyncStatus();
+  updateSyncStatus(); updateMobileTitle();
 }
 
 /* ---------- Navigation ---------- */
 document.getElementById("nav").addEventListener("click",e=>{
   const b=e.target.closest("button[data-view]"); if(!b) return;
-  currentView=b.dataset.view;
+  currentView=b.dataset.view; toggleMenu(false);
   document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("active",x===b));
-  render();
+  updateMobileTitle(); if(dataLoaded){ render(); document.getElementById("main").scrollTop=0; scheduleReload(); }
 });
+function toggleMenu(open){ const on=document.getElementById("appRoot").classList.toggle("menu-open",open); document.getElementById("menuBtn").setAttribute("aria-expanded",on); }
+function updateMobileTitle(){ const el=document.getElementById("mobileTitle"); if(el) el.textContent=t("nav_"+currentView); }
 
 /* ============================================================
    RENDER VIEWS
@@ -59,15 +100,15 @@ function viewDashboard(){
   let bars="";
   for(let i=0;i<30;i++){ const d=iso(addDays(new Date(),i)); const n=occupiedOn(d).length; const pct=Math.round(n/pitchCount()*100);
     const day=parseISO(d); const wd=day.getDay()===0||day.getDay()===6;
-    bars+=`<div title="${fmtDate(d)}: ${n}/${pitchCount()}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px">
+    bars+=`<div title="${fmtDate(d)}: ${n}/${pitchCount()}" style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px">
       <div style="width:100%;background:var(--panel2);border-radius:3px;height:90px;display:flex;align-items:flex-end">
         <div style="width:100%;background:${pct>=90?'var(--danger)':pct>=60?'var(--warn)':'var(--accent)'};height:${Math.max(3,pct)}%;border-radius:3px"></div>
       </div>
-      <div style="font-size:9px;color:${wd?'var(--accent2)':'var(--muted)'}">${day.getDate()}</div></div>`;
+      <div class="bar-day" style="font-size:9px;color:${wd?'var(--accent2)':'var(--muted)'}">${day.getDate()}</div></div>`;
   }
 
   return `
-  <div class="topbar"><h1>${t("dash_title")} <span style="color:var(--muted);font-size:15px;font-weight:400">— ${state.settings.campName}</span></h1>
+  <div class="topbar"><h1>${t("dash_title")} <span style="color:var(--muted);font-size:15px;font-weight:400">— ${esc(state.settings.campName)}</span></h1>
     <div class="toolbar"><button class="btn primary" onclick="openNew()">${t("new_res")}</button></div></div>
   <div class="cards">
     <div class="card"><div class="label">${t("occ_today")}</div><div class="value">${occ.length}/${pitchCount()}</div><div class="sub">${free} ${t("free_today")}</div></div>
@@ -80,22 +121,22 @@ function viewDashboard(){
 
   <div class="panel">
     <h2>${t("occupancy_30")}</h2>
-    <div style="display:flex;gap:3px;align-items:flex-end">${bars}</div>
+    <div class="bars" style="display:flex;gap:min(3px,.5vw);align-items:flex-end;overflow:hidden">${bars}</div>
   </div>
 
   <div class="grid2">
     <div class="panel">
       <h2>${t("upcoming")}</h2>
-      ${upcoming.length?`<table><tbody>${upcoming.map(r=>`<tr onclick="openEdit('${r.id}')" style="cursor:pointer">
+      ${upcoming.length?`<div class="table-scroll"><table><tbody>${upcoming.map(r=>`<tr onclick="openEdit('${r.id}')" style="cursor:pointer">
         <td><strong>${esc(r.guest)}</strong></td><td><span class="pill spot">${t("spot_label")} ${r.spot}</span></td>
-        <td>${fmtDate(r.checkin)}</td><td>${guestsOf(r)} ${t("guests_label")}</td><td>${pill(r)}</td></tr>`).join("")}</tbody></table>`
+        <td>${fmtDate(r.checkin)}</td><td>${guestsOf(r)} ${t("guests_label")}</td><td>${pill(r)}</td></tr>`).join("")}</tbody></table></div>`
         :`<div class="empty">${t("no_upcoming")}</div>`}
     </div>
     <div class="panel">
       <h2>${t("todays_departures")}</h2>
-      ${departures.length?`<table><tbody>${departures.map(r=>`<tr onclick="openEdit('${r.id}')" style="cursor:pointer">
+      ${departures.length?`<div class="table-scroll"><table><tbody>${departures.map(r=>`<tr onclick="openEdit('${r.id}')" style="cursor:pointer">
         <td><strong>${esc(r.guest)}</strong></td><td><span class="pill spot">${t("spot_label")} ${r.spot}</span></td>
-        <td>${money(computeTotals(r).total-Number(r.paid||0))}</td><td>${pill(r)}</td></tr>`).join("")}</tbody></table>`
+        <td>${money(computeTotals(r).total-Number(r.paid||0))}</td><td>${pill(r)}</td></tr>`).join("")}</tbody></table></div>`
         :`<div class="empty">${t("no_departures")}</div>`}
     </div>
   </div>`;
@@ -145,7 +186,7 @@ function viewReservations(){
         <option value="unpaid" ${resFilter.status==="unpaid"?"selected":""}>${t("st_unpaid")}</option>
       </select>
     </div>
-    ${list.length?`<table>
+    ${list.length?`<div class="table-scroll"><table>
       <thead><tr>
         <th data-sort="guest">${t("th_guest")}</th><th data-sort="spot">${t("th_spot")}</th>
         <th data-sort="checkin">${t("th_checkin")}</th><th data-sort="checkout">${t("th_checkout")}</th>
@@ -160,7 +201,7 @@ function viewReservations(){
         <td>${money(computeTotals(r).total)}<div style="color:var(--muted);font-size:11px">${money(r.paid)} ${LANG==="sr"?"upl.":"paid"}</div></td>
         <td>${pill(r)}</td>
         <td><div class="row-actions"><button class="btn sm" onclick="openEdit('${r.id}')">${t("edit")}</button></div></td>
-      </tr>`).join("")}</tbody></table>`
+      </tr>`).join("")}</tbody></table></div>`
     :`<div class="empty">${t("no_res")}</div>`}
   </div>`;
 }
@@ -339,9 +380,9 @@ function viewShopping(){
   <div class="topbar"><h1>${t("shop_title")}</h1></div>
   <div class="panel">
     <div class="shop-add">
-      <input class="big" id="shop_item" placeholder="${t("shop_item_ph")}">
-      <input id="shop_qty" style="width:120px" placeholder="${t("shop_qty_ph")}">
-      <input id="shop_note" style="width:180px" placeholder="${t("shop_note_ph")}">
+      <input class="big" data-draft id="shop_item" placeholder="${t("shop_item_ph")}">
+      <input data-draft id="shop_qty" style="width:120px" placeholder="${t("shop_qty_ph")}">
+      <input data-draft id="shop_note" style="width:180px" placeholder="${t("shop_note_ph")}">
       <button class="btn primary" onclick="addShoppingItem()">${t("shop_add")}</button>
     </div>
     <div style="color:var(--muted);font-size:13px;margin-bottom:8px">${pending} ${t("shop_pending")}
@@ -353,12 +394,4 @@ function viewShopping(){
       <button class="it-rm" onclick="delShopping('${i.id}')">✕</button>
     </div>`).join(""):`<div class="empty">${t("shop_empty")}</div>`}
   </div>`;
-}
-function wireShopping(){ const el=document.getElementById("shop_item"); if(el){ el.focus(); el.onkeydown=e=>{ if(e.key==="Enter") addShoppingItem(); }; } }
-async function addShoppingItem(){
-  const item=document.getElementById("shop_item").value.trim(); if(!item) return;
-  const row={ item, qty:document.getElementById("shop_qty").value.trim(), note:document.getElementById("shop_note").value.trim(), done:false };
-  const {data,error}=await sb.from('shopping_items').insert(row).select().single();
-  if(error){ toast(error.message,true); return; }
-  state.shopping.unshift(data); render();
 }

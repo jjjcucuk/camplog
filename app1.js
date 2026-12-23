@@ -1,19 +1,18 @@
 
 /* ============================================================
    CampLog — Campsite Reservation System
-   Self-contained single-file app. No internet required.
-   Data persists in the browser (localStorage) and optionally
-   syncs to a DATA folder on disk (JSON + CSV).
+   Single-file source. All data lives in the shared Supabase
+   database; scripts/build-and-deploy.sh publishes the app.
    ============================================================ */
 
 /* ---------- Translations ---------- */
 const I18N = {
   en:{
     nav_dashboard:"Dashboard", nav_reservations:"Reservations", nav_calendar:"Calendar",
-    nav_timeline:"Spot Timeline", nav_settings:"Settings & Backup",
+    nav_timeline:"Pitch Timeline", nav_settings:"Settings & Backup",
     sync_local:"Saved on this computer", sync_folder:"Synced to DATA folder",
     new_reservation:"New Reservation", edit_reservation:"Edit Reservation",
-    f_guest:"Guest name *", f_spot:"Spot number *", f_checkin:"Check-in *", f_checkout:"Check-out *",
+    f_guest:"Guest name *", f_spot:"Pitch *", f_checkin:"Check-in *", f_checkout:"Check-out *",
     f_nights:"Nights", f_adults:"Adults", f_children:"Children", f_vehicle:"Accommodation",
     f_phone:"Phone", f_country:"Country", f_email:"Email", f_plate:"Vehicle plate",
     f_services:"Services paid for", f_total:"Total price", f_paid:"Amount paid",
@@ -42,13 +41,14 @@ const I18N = {
     util_water:"Water", util_elec:"Electricity", util_reading_ph:"Meter reading",
     util_date:"Date", util_reading:"Meter", util_used:"Used", util_cost:"Cost", util_total_used:"Total used",
     util_empty:"No readings yet.", util_need_value:"Enter a meter reading first.",
-    sync_online:"Online — synced", logout:"Log out", sign_in:"Sign in", signing_in:"Signing in…",
+    sync_online:"Online — synced", sync_offline:"Offline — not up to date", load_failed:"Could not load the data. Check your internet connection.", retry:"Try again",
+    no_access:"This account does not have access to CampLog.", save_failed:"Not saved. Check your connection and try again.", logout:"Log out", sign_in:"Sign in", signing_in:"Signing in…",
     login_email_ph:"Email", login_pass_ph:"Password",
     set_account:"Account", acc_signed_in:"Signed in as", acc_storage:"Data storage",
     acc_desc:"Your data is stored online in Supabase and shared with everyone who logs in. Backups below download a copy to this device.",
     btn_delete:"Delete", btn_cancel:"Cancel", btn_save:"Save reservation",
     // dashboard
-    dash_title:"Dashboard", occ_today:"Occupied tonight", free_today:"Free spots tonight",
+    dash_title:"Dashboard", occ_today:"Occupied tonight", free_today:"free tonight",
     arrivals_today:"Arrivals today", departures_today:"Departures today",
     guests_tonight:"Guests tonight", revenue_month:"Revenue this month",
     outstanding:"Outstanding balance", upcoming:"Upcoming arrivals (7 days)",
@@ -57,7 +57,7 @@ const I18N = {
     occupancy_30:"Occupancy — next 30 days",
     // reservations
     res_title:"Reservations", search_ph:"Search guest, phone, plate…",
-    th_guest:"Guest", th_spot:"Spot", th_checkin:"Check-in", th_checkout:"Check-out",
+    th_guest:"Guest", th_spot:"Pitch", th_checkin:"Check-in", th_checkout:"Check-out",
     th_nights:"Nights", th_guests:"Guests", th_total:"Total", th_status:"Payment", th_actions:"",
     filter_all:"All statuses", filter_current:"Currently here", filter_upcoming:"Upcoming",
     filter_past:"Past", no_res:"No reservations yet. Click “New reservation” to add one.",
@@ -66,7 +66,7 @@ const I18N = {
     // calendar
     cal_title:"Calendar", today:"Today",
     // timeline
-    tl_title:"Spot Timeline", legend_paid:"Paid", legend_partial:"Partial", legend_unpaid:"Unpaid",
+    tl_title:"Pitch Timeline", legend_paid:"Paid", legend_partial:"Partial", legend_unpaid:"Unpaid",
     // settings
     set_title:"Settings & Backup", set_general:"General settings",
     set_spots:"Number of spots", set_currency:"Currency symbol", set_price:"Default price / night",
@@ -80,20 +80,20 @@ const I18N = {
     stat_total_rev:"Total revenue recorded",
     danger_zone:"Danger zone", btn_clear:"Delete ALL data", clear_warn:"This permanently deletes every reservation. Are you absolutely sure?",
     // misc
-    saved:"Saved", deleted:"Deleted", conflict:"Spot already booked for these dates!",
-    err_required:"Please fill in guest name, spot and both dates.",
+    saved:"Saved", deleted:"Deleted", conflict:"This pitch is already booked for these dates!",
+    err_required:"Please fill in guest name, pitch and both dates.",
     err_dates:"Check-out must be after check-in.",
     confirm_delete:"Delete this reservation?", folder_connected:"DATA folder connected",
     folder_off:"Folder sync turned off", imported:"Data restored", cleared:"All data deleted",
-    nights_label:"nights", guests_label:"guests", spot_label:"Spot",
+    nights_label:"nights", guests_label:"guests", spot_label:"Pitch",
     print:"Print"
   },
   sr:{
     nav_dashboard:"Pregled", nav_reservations:"Rezervacije", nav_calendar:"Kalendar",
-    nav_timeline:"Pregled mesta", nav_settings:"Podešavanja i rezerva",
+    nav_timeline:"Pregled parcela", nav_settings:"Podešavanja i rezerva",
     sync_local:"Sačuvano na ovom računaru", sync_folder:"Sinhronizovano u DATA folder",
     new_reservation:"Nova rezervacija", edit_reservation:"Izmena rezervacije",
-    f_guest:"Ime gosta *", f_spot:"Broj mesta *", f_checkin:"Dolazak *", f_checkout:"Odlazak *",
+    f_guest:"Ime gosta *", f_spot:"Parcela *", f_checkin:"Dolazak *", f_checkout:"Odlazak *",
     f_nights:"Noćenja", f_adults:"Odrasli", f_children:"Deca", f_vehicle:"Smeštaj",
     f_phone:"Telefon", f_country:"Država", f_email:"Imejl", f_plate:"Registracija vozila",
     f_services:"Plaćene usluge", f_total:"Ukupna cena", f_paid:"Uplaćeno",
@@ -122,7 +122,8 @@ const I18N = {
     util_water:"Voda", util_elec:"Struja", util_reading_ph:"Stanje brojila",
     util_date:"Datum", util_reading:"Brojilo", util_used:"Potrošeno", util_cost:"Trošak", util_total_used:"Ukupno potrošeno",
     util_empty:"Još nema očitavanja.", util_need_value:"Prvo unesite stanje brojila.",
-    sync_online:"Onlajn — sinhronizovano", logout:"Odjava", sign_in:"Prijava", signing_in:"Prijavljivanje…",
+    sync_online:"Onlajn — sinhronizovano", sync_offline:"Van mreže — podaci nisu ažurni", load_failed:"Podaci nisu učitani. Proverite internet vezu.", retry:"Pokušaj ponovo",
+    no_access:"Ovaj nalog nema pristup programu CampLog.", save_failed:"Nije sačuvano. Proverite vezu i pokušajte ponovo.", logout:"Odjava", sign_in:"Prijava", signing_in:"Prijavljivanje…",
     login_email_ph:"Imejl", login_pass_ph:"Lozinka",
     set_account:"Nalog", acc_signed_in:"Prijavljeni ste kao", acc_storage:"Skladište podataka",
     acc_desc:"Podaci se čuvaju onlajn u Supabase bazi i deljeni su sa svima koji se prijave. Rezervne kopije ispod preuzimaju kopiju na ovaj uređaj.",
@@ -135,14 +136,14 @@ const I18N = {
     no_upcoming:"Nema dolazaka uskoro.", no_departures:"Nema odlazaka danas.",
     occupancy_30:"Popunjenost — narednih 30 dana",
     res_title:"Rezervacije", search_ph:"Pretraga: ime, telefon, tablice…",
-    th_guest:"Gost", th_spot:"Mesto", th_checkin:"Dolazak", th_checkout:"Odlazak",
+    th_guest:"Gost", th_spot:"Parcela", th_checkin:"Dolazak", th_checkout:"Odlazak",
     th_nights:"Noćenja", th_guests:"Gosti", th_total:"Ukupno", th_status:"Plaćanje", th_actions:"",
     filter_all:"Svi statusi", filter_current:"Trenutno ovde", filter_upcoming:"Predstojeće",
     filter_past:"Prošle", no_res:"Još nema rezervacija. Kliknite „Nova rezervacija“.",
     edit:"Izmeni", st_paid:"Plaćeno", st_partial:"Delimično", st_unpaid:"Neplaćeno",
     export_csv:"Izvezi CSV",
     cal_title:"Kalendar", today:"Danas",
-    tl_title:"Pregled mesta", legend_paid:"Plaćeno", legend_partial:"Delimično", legend_unpaid:"Neplaćeno",
+    tl_title:"Pregled parcela", legend_paid:"Plaćeno", legend_partial:"Delimično", legend_unpaid:"Neplaćeno",
     set_title:"Podešavanja i rezerva", set_general:"Opšta podešavanja",
     set_spots:"Broj mesta", set_currency:"Simbol valute", set_price:"Podrazumevana cena / noć",
     set_campname:"Naziv kampa", set_save:"Sačuvaj podešavanja",
@@ -154,12 +155,12 @@ const I18N = {
     set_stats:"Statistika", stat_total_res:"Ukupno rezervacija", stat_total_guests:"Ukupno gostiju",
     stat_total_rev:"Ukupan zabeležen prihod",
     danger_zone:"Opasna zona", btn_clear:"Obriši SVE podatke", clear_warn:"Ovo trajno briše sve rezervacije. Da li ste sigurni?",
-    saved:"Sačuvano", deleted:"Obrisano", conflict:"Mesto je već zauzeto za te datume!",
-    err_required:"Unesite ime gosta, mesto i oba datuma.",
+    saved:"Sačuvano", deleted:"Obrisano", conflict:"Parcela je već zauzeta za te datume!",
+    err_required:"Unesite ime gosta, parcelu i oba datuma.",
     err_dates:"Odlazak mora biti posle dolaska.",
     confirm_delete:"Obrisati ovu rezervaciju?", folder_connected:"DATA folder povezan",
     folder_off:"Sinhronizacija foldera isključena", imported:"Podaci vraćeni", cleared:"Svi podaci obrisani",
-    nights_label:"noćenja", guests_label:"gostiju", spot_label:"Mesto",
+    nights_label:"noćenja", guests_label:"gostiju", spot_label:"Parcela",
     print:"Štampaj"
   }
 };
@@ -206,7 +207,7 @@ let calCursor = new Date(); calCursor.setDate(1);
 let tlCursor = new Date(); tlCursor.setDate(1);
 let resSort = { key:"checkin", dir:1 };
 let resFilter = { text:"", status:"all", range:"all" };
-let dirHandle = null;
+let dataLoaded = false;
 
 /* ---------- Date helpers ---------- */
 function todayISO(){ const d=new Date(); return iso(d); }
@@ -227,8 +228,10 @@ function computeTotals(r){
   let subtotal=0, vatable=0;
   items.forEach(it=>{ const mult=it.per==="night"?n:1; const line=(Number(it.price)||0)*(Number(it.qty)||0)*mult; subtotal+=line; if(it.vat) vatable+=line; });
   const vat = state.settings.vatEnabled ? vatable*(Number(state.settings.vatRate)||0)/100 : 0;
-  return {subtotal, vat, total:subtotal+vat};
+  return {subtotal:r2(subtotal), vat:r2(vat), total:r2(subtotal+vat)};
 }
+// Round to cents, so a bill paid in full is never shown as "partial".
+function r2(n){ return Math.round((n+Number.EPSILON)*100)/100; }
 function guestsOf(r){ return (Number(r.adults||0)+Number(r.children||0)); }
 
 /* ============================================================
@@ -236,31 +239,51 @@ function guestsOf(r){ return (Number(r.adults||0)+Number(r.children||0)); }
    ============================================================ */
 const RES_COLS=['guest','spot','checkin','checkout','adults','children','vehicle','plate','phone','email','country','items','subtotal','vat','total','paid','method','notes'];
 function resPayload(r){ const o={}; RES_COLS.forEach(k=>{ o[k]=(r[k]===undefined?null:r[k]); }); o.updated_at=new Date().toISOString(); return o; }
+// Friendly text for database errors (23P01 = the double-booking rule).
+function dbErr(e){ return e&&e.code==='23P01'?t('conflict'):((e&&e.message)||t('save_failed')); }
 function normRes(row){ if(row){ row.createdAt=row.created_at; row.updatedAt=row.updated_at; } return row; }
 
+// The API returns at most 1000 rows per request, so read page by page.
+async function fetchAll(table,col,asc){
+  const out=[];
+  for(let from=0;;from+=1000){
+    const {data,error}=await sb.from(table).select('*').order(col,{ascending:asc}).order('id').range(from,from+999);
+    if(error) throw error;
+    out.push(...data);
+    if(data.length<1000) return out;
+  }
+}
 async function dbLoadAll(){
+  const user=sbUser;
   const [res,shop,util,setg]=await Promise.all([
-    sb.from('reservations').select('*').order('checkin',{ascending:true}),
-    sb.from('shopping_items').select('*').order('created_at',{ascending:false}),
-    sb.from('utility_readings').select('*').order('date',{ascending:true}),
+    fetchAll('reservations','checkin',true),
+    fetchAll('shopping_items','created_at',false),
+    fetchAll('utility_readings','date',true),
     sb.from('app_settings').select('data').eq('id',1).maybeSingle()
   ]);
-  const err=res.error||shop.error||util.error||setg.error; if(err) throw err;
-  state.reservations=(res.data||[]).map(normRes);
-  state.shopping=shop.data||[];
-  state.utilities=util.data||[];
-  const sdata=(setg.data&&setg.data.data)||{};
-  state.settings=Object.assign(state.settings,sdata);
+  if(setg.error) throw setg.error;
+  if(sbUser!==user) return; // logged out while loading: drop the data
+  state.reservations=res.map(normRes);
+  state.shopping=shop.map(normRes);
+  state.utilities=util.map(normRes);
+  state.settings=Object.assign(state.settings,(setg.data&&setg.data.data)||{});
+  dataLoaded=true;
   if(!state.settings.priceList||!state.settings.priceList.length){ state.settings.priceList=DEFAULT_PRICELIST.map(x=>Object.assign({},x)); await dbSaveSettings(); }
-  LANG=state.settings.lang||LANG;
 }
-async function dbSaveSettings(){ if(!sb) return; try{ await sb.from('app_settings').update({data:state.settings,updated_at:new Date().toISOString()}).eq('id',1); }catch(e){ console.warn("settings save failed",e); } }
-// saveLocal() now persists the settings blob to Supabase (used by settings/lang code)
-function saveLocal(){ dbSaveSettings(); try{ localStorage.setItem('camplog_lang', LANG); }catch(e){} }
+// Returns true only when the database confirmed the change.
+async function dbSaveSettings(){
+  if(!sb||!sbUser||!dataLoaded) return false;
+  try{
+    const {data,error}=await sb.from('app_settings').update({data:state.settings,updated_at:new Date().toISOString()}).eq('id',1).select('id');
+    if(error) throw error;
+    return data.length===1;
+  }catch(e){ console.warn("settings save failed",e); return false; }
+}
+async function saveSettingsAndTell(){ const ok=await dbSaveSettings(); toast(ok?t("saved"):t("save_failed"),!ok); return ok; }
 
 /* ---------- Auth ---------- */
-function showLogin(){ const l=document.getElementById('loginScreen'); l.style.display='flex'; document.getElementById('appRoot').style.display='none';
-  const sub=document.getElementById('loginSub'); if(sub) sub.textContent=state.settings.campName||"Green Bay Campsite";
+function showLogin(msg){ document.getElementById('loginScreen').style.display='flex'; document.getElementById('appRoot').style.display='none';
+  const err=document.getElementById('loginErr'); if(msg){ err.textContent=msg; err.classList.add('show'); }
   setTimeout(()=>{ const e=document.getElementById('login_email'); if(e) e.focus(); },50); }
 function hideLogin(){ document.getElementById('loginScreen').style.display='none'; document.getElementById('appRoot').style.display='grid'; }
 async function doLogin(ev){ if(ev) ev.preventDefault();
@@ -268,33 +291,78 @@ async function doLogin(ev){ if(ev) ev.preventDefault();
   const pass=document.getElementById('login_pass').value;
   const btn=document.getElementById('loginBtn'), err=document.getElementById('loginErr');
   err.classList.remove('show'); btn.disabled=true; btn.textContent=t('signing_in');
-  const {data,error}=await sb.auth.signInWithPassword({email,password:pass});
+  let data=null, error=null;
+  try{ ({data,error}=await sb.auth.signInWithPassword({email,password:pass})); }catch(e){ error=e; }
   btn.disabled=false; btn.textContent=t('sign_in');
   if(error){ err.textContent=error.message; err.classList.add('show'); return false; }
+  document.getElementById('login_pass').value='';
   sbUser=data.user; await enterApp(); return false;
 }
-async function doLogout(){ try{ if(sbChannel){ sb.removeChannel(sbChannel); sbChannel=null; } await sb.auth.signOut(); }catch(e){} sbUser=null; showLogin(); }
+// The family shares ONE account: sign out this device only. The default scope
+// ("global") would log everybody else out as well.
+async function doLogout(msg){ try{ await sb.auth.signOut({scope:'local'}); }catch(e){ console.warn(e); } endSession(typeof msg==='string'?msg:''); }
+function endSession(msg){
+  if(sbChannel){ sb.removeChannel(sbChannel); sbChannel=null; }
+  sbUser=null; dataLoaded=false; state.reservations=[]; state.shopping=[]; state.utilities=[];
+  closeModal(); toggleMenu(false); document.getElementById('main').innerHTML='';
+  showLogin(msg);
+}
 async function enterApp(){
   hideLogin();
   const su=document.getElementById('sideUser'); if(su) su.textContent=sbUser?sbUser.email:'';
-  try{ await dbLoadAll(); }catch(e){ toast((e&&e.message)||'Load failed',true); }
-  applyLang(); render(); subscribeRealtime();
+  applyLang();
+  try{
+    const {data,error}=await sb.from('allowed_emails').select('email').limit(1);
+    if(error) throw error;
+    if(!data.length){ await doLogout(t('no_access')); return; }
+    await dbLoadAll();
+    if(!sbUser) return;
+  }catch(e){
+    if(!sbUser) return;
+    console.warn(e); setSync(false);
+    // Never show an empty camp when the data simply did not arrive.
+    document.getElementById('main').innerHTML=`<div class="panel empty"><p>${t('load_failed')}</p><p style="font-size:12px">${esc((e&&e.message)||'')}</p><button class="btn primary" onclick="enterApp()">${t('retry')}</button></div>`;
+    return;
+  }
+  setSync(true); render(); subscribeRealtime();
 }
 
-/* ---------- Realtime keep-in-sync across devices ---------- */
-let sbChannel=null, reloadTimer=null;
+/* ---------- Keep every open device up to date ---------- */
+// Live messages give instant updates; the 30-second check and the refresh on
+// returning to the app cover phones that slept or lost their connection.
+let sbChannel=null, reloadTimer=null, syncOk=true;
 function subscribeRealtime(){
   if(sbChannel) return;
-  try{
-    sbChannel=sb.channel('camplog-changes')
-      .on('postgres_changes',{event:'*',schema:'public'},()=>scheduleReload())
-      .subscribe();
-    window.addEventListener('focus', scheduleReload);
-  }catch(e){ console.warn("realtime unavailable",e); }
+  sbChannel=sb.channel('camplog-changes')
+    .on('postgres_changes',{event:'*',schema:'public'},()=>scheduleReload())
+    .subscribe();
 }
-function scheduleReload(){ clearTimeout(reloadTimer); reloadTimer=setTimeout(async()=>{ if(!sbUser) return; try{ await dbLoadAll(); render(); }catch(e){} }, 500); }
+function scheduleReload(){ clearTimeout(reloadTimer); reloadTimer=setTimeout(reloadNow,500); }
+// True while somebody is typing something a redraw would throw away.
+function hasDraft(){
+  if(currentView==="settings") return true;
+  if([...document.querySelectorAll('#main [data-draft]')].some(el=>el.value.trim()!=="")) return true;
+  const a=document.activeElement;
+  return !!(a&&a.closest&&a.closest('#main')&&a.matches('select,input[type=date]'));
+}
+async function reloadNow(){
+  if(!sbUser||!dataLoaded||hasDraft()) return;
+  try{ await dbLoadAll(); setSync(true); if(sbUser&&!hasDraft()) renderKeepingFocus(); }
+  catch(e){ console.warn(e); setSync(false); }
+}
+function renderKeepingFocus(){
+  const a=document.activeElement, id=a&&a.closest&&a.closest('#main')?a.id:"", pos=id?a.selectionStart:null, m=document.getElementById('main'), top=m.scrollTop;
+  render(); m.scrollTop=top;
+  const el=id&&document.getElementById(id); if(el){ el.focus({preventScroll:true}); if(pos!=null&&el.setSelectionRange) try{ el.setSelectionRange(pos,pos); }catch(e){} }
+}
+window.addEventListener('focus',scheduleReload);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) scheduleReload(); });
+window.addEventListener('online',scheduleReload);
+window.addEventListener('offline',()=>setSync(false));
+setInterval(()=>{ if(!document.hidden) reloadNow(); },30000);
 
-function updateSyncStatus(){ const txt=document.getElementById("syncText"); if(txt) txt.textContent=t("sync_online"); const dot=document.getElementById("syncDot"); if(dot) dot.classList.add("on"); }
+function setSync(ok){ syncOk=ok; updateSyncStatus(); }
+function updateSyncStatus(){ const txt=document.getElementById("syncText"); if(txt) txt.textContent=t(syncOk?"sync_online":"sync_offline"); const dot=document.getElementById("syncDot"); if(dot) dot.className="sync-dot "+(syncOk?"on":"off"); }
 
 /* ---------- CSV ---------- */
 const CSV_COLS=["id","guest","spot","checkin","checkout","nights","adults","children","accommodation","plate","phone","email","country","articles","subtotal_net","vat","total","paid","balance","method","status","notes","createdAt"];
@@ -308,49 +376,3 @@ function itemsSummary(r){
     return it.name+" x"+it.qty+(it.per==="night"?" x"+n+"n":"")+" = "+line.toFixed(2);
   }).join("; ");
 }
-function toCSV(){
-  const rows=[CSV_COLS.join(",")];
-  state.reservations.forEach(r=>{
-    const tt=computeTotals(r);
-    rows.push([r.id,r.guest,r.spot,r.checkin,r.checkout,nights(r.checkin,r.checkout),r.adults,r.children,r.vehicle,r.plate,r.phone,r.email,r.country,
-      itemsSummary(r),tt.subtotal.toFixed(2),tt.vat.toFixed(2),tt.total.toFixed(2),
-      Number(r.paid||0).toFixed(2),(tt.total-Number(r.paid||0)).toFixed(2),r.method,status(r),r.notes,r.createdAt].map(csvEsc).join(","));
-  });
-  return rows.join("\n");
-}
-function download(name,content,type){
-  const blob=new Blob([content],{type:type||"text/plain"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-}
-function shoppingCSV(){
-  const rows=["item,qty,note,done,createdAt"];
-  state.shopping.forEach(i=>rows.push([i.item,i.qty,i.note,i.done?"yes":"no",i.createdAt].map(csvEsc).join(",")));
-  return rows.join("\n");
-}
-function utilitiesCSV(){
-  const rows=["type,date,reading,used,note"];
-  ["water","electricity"].forEach(type=>{
-    let prev=null;
-    utilRows(type).forEach(u=>{ const rd=Number(u.reading)||0; const used=prev===null?"":Math.max(0,rd-prev); prev=rd;
-      rows.push([type,u.date,rd,used,u.note].map(csvEsc).join(",")); });
-  });
-  return rows.join("\n");
-}
-function exportCSV(){ download("reservations.csv", toCSV(), "text/csv"); toast(t("saved")); }
-function exportJSON(){ download("camplog-backup-"+todayISO()+".json", JSON.stringify(state,null,2), "application/json"); toast(t("saved")); }
-function importBackup(){
-  if(!confirm(t("import_warn"))) return;
-  const inp=document.createElement("input"); inp.type="file"; inp.accept=".json";
-  inp.onchange=()=>{ const f=inp.files[0]; if(!f) return; const rd=new FileReader();
-    rd.onload=()=>{ try{ const d=JSON.parse(rd.result); state.reservations=d.reservations||[]; state.settings=Object.assign(state.settings,d.settings||{}); LANG=state.settings.lang||LANG; saveLocal(); applyLang(); render(); toast(t("imported")); }catch(e){ toast("Invalid file",true);} };
-    rd.readAsText(f); };
-  inp.click();
-}
-
-/* ---------- Toast ---------- */
-let toastTimer;
-function toast(msg,err){ const el=document.getElementById("toast"); el.textContent=msg; el.className="toast show"+(err?" err":""); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.className="toast",2600); }
-
-/* ---------- Language ---------- */
-function setLang(l){ LANG=l; state.settings.lang=l; saveLocal(); applyLang(); render(); }

@@ -1,3 +1,11 @@
+function wireShopping(){ const el=document.getElementById("shop_item"); if(el){ if(window.innerWidth>820&&!document.getElementById("resModal").classList.contains("show")) el.focus(); el.onkeydown=e=>{ if(e.key==="Enter") addShoppingItem(); }; } }
+async function addShoppingItem(){
+  const item=document.getElementById("shop_item").value.trim(); if(!item) return;
+  const row={ item, qty:document.getElementById("shop_qty").value.trim(), note:document.getElementById("shop_note").value.trim(), done:false };
+  const {data,error}=await sb.from('shopping_items').insert(row).select().single();
+  if(error){ toast(error.message,true); return; }
+  state.shopping.unshift(normRes(data)); render();
+}
 async function toggleShopping(id){ const i=state.shopping.find(x=>x.id===id); if(!i) return; const done=!i.done;
   const {error}=await sb.from('shopping_items').update({done}).eq('id',id); if(error){ toast(error.message,true); return; } i.done=done; render(); }
 async function delShopping(id){ const {error}=await sb.from('shopping_items').delete().eq('id',id); if(error){ toast(error.message,true); return; } state.shopping=state.shopping.filter(x=>x.id!==id); render(); }
@@ -34,14 +42,14 @@ function viewUtilities(){
       <h2>${title}</h2>
       <div class="util-add">
         <input type="date" id="${type}_date" value="${todayISO()}">
-        <input class="val" type="number" step="0.001" id="${type}_reading" placeholder="${t("util_reading_ph")} (${unit})">
-        <input id="${type}_note" placeholder="${t("shop_note_ph")}" style="flex:1;min-width:120px">
+        <input class="val" type="number" step="0.001" data-draft id="${type}_reading" placeholder="${t("util_reading_ph")} (${unit})">
+        <input data-draft id="${type}_note" placeholder="${t("shop_note_ph")}" style="flex:1;min-width:120px">
         <button class="btn primary" onclick="addUtility('${type}')">${t("shop_add")}</button>
       </div>
-      ${tbl.count?`<table><thead><tr>
+      ${tbl.count?`<div class="table-scroll"><table><thead><tr>
         <th>${t("util_date")}</th><th style="text-align:right">${t("util_reading")}</th>
         <th style="text-align:right">${t("util_used")}</th><th style="text-align:right">${t("util_cost")}</th>
-        <th>${t("f_notes")}</th><th></th></tr></thead><tbody>${tbl.html}</tbody></table>
+        <th>${t("f_notes")}</th><th></th></tr></thead><tbody>${tbl.html}</tbody></table></div>
         <div class="balance-box" style="margin-top:12px"><span>${t("util_total_used")}</span><strong>${tbl.totalUse.toLocaleString()} ${unit}${tbl.totalCost?" · "+money(tbl.totalCost):""}</strong></div>`
         :`<div class="empty">${t("util_empty")}</div>`}
     </div>`;
@@ -61,7 +69,7 @@ async function addUtility(type){
   const row={ type, date, reading:Number(reading), note:document.getElementById(type+"_note").value.trim() };
   const {data,error}=await sb.from('utility_readings').insert(row).select().single();
   if(error){ toast(error.message,true); return; }
-  state.utilities.push(data); render();
+  state.utilities.push(normRes(data)); render();
 }
 async function delUtility(id){ const {error}=await sb.from('utility_readings').delete().eq('id',id); if(error){ toast(error.message,true); return; } state.utilities=state.utilities.filter(x=>x.id!==id); render(); }
 
@@ -99,9 +107,9 @@ function viewSettings(){
       <div class="section-title"><h2 style="margin:0">${t("set_pricelist")}</h2>
         <button class="btn sm" onclick="addPriceRow()">${t("pl_add")}</button></div>
       <p style="color:var(--muted);font-size:12px;margin-top:0">${t("pl_desc")}</p>
-      <table class="pl-table"><thead><tr>
+      <div class="table-scroll"><table class="pl-table"><thead><tr>
         <th>${t("pl_name")}</th><th style="width:110px">${t("pl_price")}</th><th style="width:140px">${t("pl_per")}</th><th style="width:90px">${t("pl_vat")}</th><th style="width:40px"></th>
-      </tr></thead><tbody id="plBody">${priceListRows()}</tbody></table>
+      </tr></thead><tbody id="plBody">${priceListRows()}</tbody></table></div>
       <button class="btn primary" onclick="savePriceList()" style="margin-top:12px">${t("pl_save")}</button>
     </div>
 
@@ -139,7 +147,7 @@ function wireSettings(){
     state.settings.vatRate=parseFloat(document.getElementById("set_vatRate").value)||0;
     state.settings.waterPrice=parseFloat(document.getElementById("set_waterPrice").value)||0;
     state.settings.elecPrice=parseFloat(document.getElementById("set_elecPrice").value)||0;
-    dbSaveSettings(); toast(t("saved")); render();
+    collectPriceList(); saveSettingsAndTell(); render();
   };
 }
 /* ----- price list editor ----- */
@@ -162,7 +170,7 @@ function collectPriceList(){
 }
 function addPriceRow(){ collectPriceList(); state.settings.priceList.push({name:"",price:0,per:"night",vat:true}); document.getElementById("plBody").innerHTML=priceListRows(); }
 function delPriceRow(i){ collectPriceList(); state.settings.priceList.splice(i,1); document.getElementById("plBody").innerHTML=priceListRows(); }
-function savePriceList(){ collectPriceList(); state.settings.priceList=state.settings.priceList.filter(p=>p.name.trim()); dbSaveSettings(); toast(t("saved")); render(); }
+function savePriceList(){ collectPriceList(); state.settings.priceList=state.settings.priceList.filter(p=>p.name.trim()); saveSettingsAndTell(); render(); }
 async function clearAll(){ if(!confirm(t("clear_warn"))) return;
   const {error}=await sb.from('reservations').delete().not('id','is',null);
   if(error){ toast(error.message,true); return; }
@@ -281,8 +289,9 @@ function recalcTotals(){
   let subtotal=0, vatable=0;
   modalItems.forEach(it=>{ const mult=it.per==="night"?Math.max(1,n):1; const line=(Number(it.price)||0)*(Number(it.qty)||0)*mult; subtotal+=line; if(it.vat) vatable+=line; });
   const vatOn=!!state.settings.vatEnabled, rate=Number(state.settings.vatRate)||0;
-  const vat=vatOn?vatable*rate/100:0;
-  const total=subtotal+vat;
+  const vat=r2(vatOn?vatable*rate/100:0);
+  subtotal=r2(subtotal);
+  const total=r2(subtotal+vat);
   document.getElementById("f_subtotal").textContent=money(subtotal);
   document.getElementById("f_vat").textContent=money(vat);
   document.getElementById("vatRateLbl").textContent=rate;
@@ -319,12 +328,12 @@ async function saveReservation(){
   if(id){
     const {data,error}=await sb.from('reservations').update(payload).eq('id',id).select().single();
     if(saveBtn) saveBtn.disabled=false;
-    if(error){ err.textContent=error.message; err.classList.add("show"); return; }
+    if(error){ err.textContent=dbErr(error); err.classList.add("show"); return; }
     const i=state.reservations.findIndex(r=>r.id===id); if(i>=0) state.reservations[i]=normRes(data);
   } else {
     const {data,error}=await sb.from('reservations').insert(payload).select().single();
     if(saveBtn) saveBtn.disabled=false;
-    if(error){ err.textContent=error.message; err.classList.add("show"); return; }
+    if(error){ err.textContent=dbErr(error); err.classList.add("show"); return; }
     state.reservations.push(normRes(data));
   }
   closeModal(); render(); toast(t("saved"));
@@ -344,7 +353,8 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeModal(); });
 
 /* ---------- Boot ---------- */
 async function init(){
-  try{ LANG=localStorage.getItem('camplog_lang')||'en'; }catch(e){ LANG='en'; }
+  let saved=null; try{ saved=localStorage.getItem('camplog_lang'); }catch(e){}
+  LANG=saved||(/^(sr|hr|bs|sh|cnr)\b/i.test(navigator.language||'')?'sr':'en');
   applyLang();
   const lf=document.getElementById('loginForm'); if(lf) lf.addEventListener('submit',doLogin);
   if(!window.supabase){
@@ -352,6 +362,7 @@ async function init(){
     showLogin(); return;
   }
   sb=supabase.createClient(SB_URL,SB_KEY);
+  sb.auth.onAuthStateChange(ev=>{ if(ev==='SIGNED_OUT'&&sbUser) setTimeout(()=>{ if(sbUser) endSession(''); },0); });
   try{
     const {data:{session}}=await sb.auth.getSession();
     if(session){ sbUser=session.user; await enterApp(); return; }
